@@ -96,7 +96,7 @@ def add_text_node(doc, parent, tag_name, text):
 
 
 def add_cdata_node(doc, parent, tag_name, text):
-    safe_text = str(text).replace("]]>", "]]]]><![CDATA[>")
+    safe_text = str(text).replace("]]>", "]] >")
     el = doc.createElement(tag_name)
     el.appendChild(doc.createCDATASection(safe_text))
     parent.appendChild(el)
@@ -203,7 +203,7 @@ def generate_rss(videos, account_info, tiktok_url):
             media_el.setAttribute("url", thumb_url)
             item.appendChild(media_el)
 
-    xml_bytes = doc.toxml(encoding="utf-8")
+    xml_bytes = doc.toprettyxml(indent="  ", encoding="utf-8")
     with open(account_info["output"], "wb") as f:
         f.write(xml_bytes)
 
