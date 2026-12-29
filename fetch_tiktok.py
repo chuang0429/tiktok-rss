@@ -41,7 +41,7 @@ ACCOUNTS = [
         {
         "username": "lungduyungjing_rinpoche",
         "title": "龍德嚴淨仁波切 (@lungduyungjing_rinpoche) - TikTok",
-        "output": "amitabhagys.xml",
+        "output": "lungduyungjing_rinpoche.xml",
     },
     {
         "username": "amitabhagys",
