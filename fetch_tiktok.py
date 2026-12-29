@@ -5,7 +5,8 @@ import xml.etree.ElementTree as ET
 from xml.dom import minidom
 
 # ================= 設定區 =================
-TIKTOK_URL = "https://tiktok.com"
+USERNAME = "taragys"
+TIKTOK_URL = f"https://tiktok.com@{USERNAME}"
 FEED_TITLE = "般若月-可以勇敢可以美麗 (@taragys) - TikTok"
 OUTPUT_FILE = "feed.xml"
 MAX_ITEMS = 15
@@ -18,6 +19,8 @@ def fetch_videos(url, limit):
         "--dump-json",
         "--playlist-end",
         str(limit),
+        "--extractor-args",
+        "tiktok:api_hostname=tiktokv.com",
         "--user-agent",
         (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
@@ -26,6 +29,9 @@ def fetch_videos(url, limit):
         url,
     ]
     result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.stderr:
+        print("yt-dlp 訊息:", result.stderr)
+
     videos = []
     for line in result.stdout.strip().splitlines():
         if line:
@@ -60,7 +66,6 @@ def generate_rss(videos):
             full_text,
         )
         title = first_line[:80] + ("..." if len(first_line) > 80 else "")
-
         timestamp = v.get("timestamp")
 
         item = ET.SubElement(channel, "item")
@@ -87,9 +92,5 @@ def generate_rss(videos):
 
 if __name__ == "__main__":
     video_list = fetch_videos(TIKTOK_URL, MAX_ITEMS)
-    if video_list:
-        generate_rss(video_list)
-        print(f"成功更新 {len(video_list)} 筆貼文至 {OUTPUT_FILE}")
-    else:
-        print("未抓取到任何貼文，可能受到 TikTok 暫時限制。")
-
+    print(f"共抓取到 {len(video_list)} 筆貼文")
+    generate_rss(video_list)
