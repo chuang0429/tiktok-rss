@@ -1,0 +1,52 @@
+name: Update TikTok RSS
+
+on:
+  schedule:
+    # 每 4 小時的整點執行（對應台灣時間 00:00, 04:00, 08:00, 12:00, 16:00, 20:00）
+    - cron: '0 */4 * * *'
+  # 保留手動觸發按鈕，方便隨時測試
+  workflow_dispatch:
+
+# 賦予寫入權限，讓 Actions 可以把更新後的 feed.xml 推送回儲存庫
+permissions:
+  contents: write
+
+jobs:
+  update-rss:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. 下載儲存庫程式碼
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. 設定 Python 環境
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # 3. 安裝所需套件（直接安裝 yt-dlp 到 Python 執行環境的 bin 目錄中）
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -U yt-dlp requests beautifulsoup4
+          if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; fi
+
+      # 4. 執行爬蟲腳本更新 feed.xml
+      - name: Run fetch_tiktok.py
+        run: |
+          python fetch_tiktok.py
+
+      # 5. 將更新後的 feed.xml 自動 Commit 並 Push 回 GitHub
+      - name: Commit and push updated XML
+        run: |
+          git config --local user.email "github-actions[bot]@github.com"
+          git config --local user.name "github-actions[bot]"
+          git add feed.xml
+          if ! git diff --staged --quiet; then
+            git commit -m "Update TikTok RSS"
+            git push
+          else
+            echo "No changes to feed.xml."
+          fi
