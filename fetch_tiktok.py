@@ -1,8 +1,8 @@
 import datetime
+import hashlib
 import json
 import subprocess
 import time
-import xml.etree.ElementTree as ET
 from xml.dom import minidom
 
 # ================= 7 組帳號設定區 =================
@@ -49,7 +49,7 @@ MAX_ITEMS = 15  # 每個帳號保留最新幾部貼文
 
 def build_tiktok_url(username):
     slash = chr(47)
-    return f"https:{slash}{slash}www.tiktok.com{slash}@{username}"
+    return f"https:{slash}{slash}tiktok.com{slash}@{username}"
 
 
 def fetch_videos(url, limit):
@@ -79,55 +79,138 @@ def fetch_videos(url, limit):
     return videos
 
 
+def extract_thumbnail(v):
+    if v.get("thumbnail"):
+        return v["thumbnail"]
+    thumbs = v.get("thumbnails")
+    if isinstance(thumbs, list) and thumbs:
+        return thumbs[-1].get("url", "")
+    return ""
+
+
+def add_text_node(doc, parent, tag_name, text):
+    el = doc.createElement(tag_name)
+    el.appendChild(doc.createTextNode(str(text)))
+    parent.appendChild(el)
+    return el
+
+
+def add_cdata_node(doc, parent, tag_name, text):
+    # 避免內文出現 ]]> 導致 XML 語法破掉
+    safe_text = str(text).replace("]]>", "]]]]><![CDATA[>")
+    el = doc.createElement(tag_name)
+    el.appendChild(doc.createCDATASection(safe_text))
+    parent.appendChild(el)
+    return el
+
+
 def generate_rss(videos, account_info, tiktok_url):
     slash = chr(47)
-    rss = ET.Element("rss", version="2.0")
-    channel = ET.SubElement(rss, "channel")
+    username = account_info["username"]
 
-    ET.SubElement(channel, "title").text = account_info["title"]
-    ET.SubElement(channel, "link").text = tiktok_url
-    ET.SubElement(channel, "description").text = (
-        f"{account_info['title']} 自動更新訂閱源"
+    doc = minidom.Document()
+
+    # 建立 <rss> 根節點並帶入與 rss.app 完全一致的命名空間
+    rss = doc.createElement("rss")
+    rss.setAttribute("xmlns:dc", f"http:{slash}{slash}purl.org{slash}dc{slash}elements{slash}1.1{slash}")
+    rss.setAttribute("xmlns:content", f"http:{slash}{slash}purl.org{slash}rss{slash}1.0{slash}modules{slash}content{slash}")
+    rss.setAttribute("xmlns:atom", f"http:{slash}{slash}www.w3.org{slash}2005{slash}Atom")
+    rss.setAttribute("version", "2.0")
+    rss.setAttribute("xmlns:media", f"http:{slash}{slash}yahoo.com{slash}mrss{slash}")
+    doc.appendChild(rss)
+
+    channel = doc.createElement("channel")
+    rss.appendChild(channel)
+
+    # 頻道基本資訊（與 rss.app 完全相同的標籤與 CDATA 格式）
+    add_cdata_node(doc, channel, "title", f"@{username} | TikTok")
+    add_cdata_node(doc, channel, "description", f"@{username} | TikTok")
+    add_text_node(doc, channel, "link", tiktok_url)
+
+    # <image> 區塊
+    image = doc.createElement("image")
+    channel.appendChild(image)
+    add_text_node(
+        doc,
+        image,
+        "url",
+        f"https:{slash}{slash}ttwstatic.com{slash}obj{slash}tiktok-web-common-sg{slash}mtact{slash}static{slash}images{slash}logo_144c91a.png",
     )
-    ET.SubElement(channel, "lastBuildDate").text = datetime.datetime.now(
-        datetime.timezone.utc
-    ).strftime("%a, %d %b %Y %H:%M:%S +0000")
+    add_text_node(doc, image, "title", f"@{username} | TikTok")
+    add_text_node(doc, image, "link", tiktok_url)
 
+    add_text_node(doc, channel, "generator", "GitHub Actions TikTok RSS")
+    now_str = datetime.datetime.now(datetime.timezone.utc).strftime(
+        "%a, %d %b %Y %H:%M:%S GMT"
+    )
+    add_text_node(doc, channel, "lastBuildDate", now_str)
+
+    # <atom:link> 自我參照標籤
+    atom_link = doc.createElement("atom:link")
+    atom_link.setAttribute(
+        "href",
+        f"https:{slash}{slash}githubusercontent.com{slash}chuang0429{slash}tiktok-rss{slash}main{slash}{account_info['output']}",
+    )
+    atom_link.setAttribute("rel", "self")
+    atom_link.setAttribute("type", "application/rss+xml")
+    channel.appendChild(atom_link)
+
+    add_cdata_node(doc, channel, "language", "en")
+
+    # 逐筆建立 <item>
     for v in videos:
         video_id = v.get("id", "")
         video_url = v.get("url") or f"{tiktok_url}{slash}video{slash}{video_id}"
         full_text = (
             v.get("description") or v.get("title") or f"TikTok 貼文 {video_id}"
         )
-
-        first_line = next(
-            (line.strip() for line in full_text.splitlines() if line.strip()),
-            full_text,
-        )
-        title = first_line[:80] + ("..." if len(first_line) > 80 else "")
+        thumb_url = extract_thumbnail(v)
         timestamp = v.get("timestamp")
 
-        item = ET.SubElement(channel, "item")
-        ET.SubElement(item, "title").text = title
-        ET.SubElement(item, "link").text = video_url
-        ET.SubElement(item, "guid", isPermaLink="true").text = video_url
-        formatted_desc = full_text.replace("\n", "<br>")
-        ET.SubElement(item, "description").text = (
-            f'<p>{formatted_desc}</p><p><a href="{video_url}">前往 TikTok'
-            " 查看原文</a></p>"
-        )
+        item = doc.createElement("item")
+        channel.appendChild(item)
 
+        # 1. <title><![CDATA[...]]></title>
+        add_cdata_node(doc, item, "title", full_text)
+
+        # 2. <description><![CDATA[<div><img .../><div>...</div></div>]]></description>
+        img_html = (
+            f'<img src="{thumb_url}" style="width: 100%;" />'
+            if thumb_url
+            else ""
+        )
+        desc_html = f"<div>{img_html}<div>{full_text}</div></div>"
+        add_cdata_node(doc, item, "description", desc_html)
+
+        # 3. <link>
+        add_text_node(doc, item, "link", video_url)
+
+        # 4. <guid isPermaLink="false">32碼MD5</guid>
+        guid_hash = hashlib.md5(video_url.encode("utf-8")).hexdigest()
+        guid_el = add_text_node(doc, item, "guid", guid_hash)
+        guid_el.setAttribute("isPermaLink", "false")
+
+        # 5. <dc:creator><![CDATA[@username]]></dc:creator>
+        add_cdata_node(doc, item, "dc:creator", f"@{username}")
+
+        # 6. <pubDate>
         if timestamp:
             dt = datetime.datetime.fromtimestamp(timestamp, tz=datetime.timezone.utc)
-            ET.SubElement(item, "pubDate").text = dt.strftime(
-                "%a, %d %b %Y %H:%M:%S +0000"
+            add_text_node(
+                doc, item, "pubDate", dt.strftime("%a, %d %b %Y %H:%M:%S GMT")
             )
 
-    xml_str = minidom.parseString(ET.tostring(rss, encoding="utf-8")).toprettyxml(
-        indent="  "
-    )
-    with open(account_info["output"], "w", encoding="utf-8") as f:
-        f.write(xml_str)
+        # 7. <media:content medium="image" url="..."/>
+        if thumb_url:
+            media_el = doc.createElement("media:content")
+            media_el.setAttribute("medium", "image")
+            media_el.setAttribute("url", thumb_url)
+            item.appendChild(media_el)
+
+    # 輸出標準 UTF-8 XML 檔案
+    xml_bytes = doc.toprettyxml(indent="  ", encoding="utf-8")
+    with open(account_info["output"], "wb") as f:
+        f.write(xml_bytes)
 
 
 if __name__ == "__main__":
@@ -139,4 +222,4 @@ if __name__ == "__main__":
             generate_rss(video_list, acc, url)
         else:
             print(f"[{acc['username']}] 本次未抓取到資料，保留既有檔案不覆蓋")
-        time.sleep(4)  # 每個帳號間隔 4 秒，降低連續請求被 TikTok 擋下的機率
+        time.sleep(4)
