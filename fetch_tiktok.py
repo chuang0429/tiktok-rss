@@ -2,6 +2,7 @@ import datetime
 import hashlib
 import json
 import subprocess
+import sys
 import time
 from xml.dom import minidom
 
@@ -76,6 +77,9 @@ def fetch_videos(url, limit):
                 videos.append(json.loads(line))
             except json.JSONDecodeError:
                 continue
+    if not videos and result.stderr.strip():
+        # 抓不到時把 yt-dlp 的錯誤印在執行記錄裡，方便查原因
+        print(result.stderr.strip()[-500:])
     return videos
 
 
@@ -209,12 +213,18 @@ def generate_rss(videos, account_info, tiktok_url):
 
 
 if __name__ == "__main__":
+    success = 0
     for acc in ACCOUNTS:
         url = build_tiktok_url(acc["username"])
         video_list = fetch_videos(url, MAX_ITEMS)
         print(f"[{acc['username']}] 共抓取到 {len(video_list)} 筆貼文")
         if video_list:
+            success += 1
             generate_rss(video_list, acc, url)
         else:
             print(f"[{acc['username']}] 本次未抓取到資料，保留既有檔案不覆蓋")
         time.sleep(4)
+
+    # 全部帳號都抓不到時，讓這次執行顯示為失敗（紅色），GitHub 才會通知
+    if success == 0:
+        sys.exit("所有帳號都抓不到影片，請查看上面的錯誤訊息")
