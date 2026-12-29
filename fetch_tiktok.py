@@ -6,7 +6,7 @@ from xml.dom import minidom
 
 # ================= 設定區 =================
 USERNAME = "taragys"
-TIKTOK_URL = f"https://tiktok.com@{USERNAME}"
+TIKTOK_URL = "https://tiktok.com" + "@" + USERNAME
 FEED_TITLE = "般若月-可以勇敢可以美麗 (@taragys) - TikTok"
 OUTPUT_FILE = "feed.xml"
 MAX_ITEMS = 15
@@ -56,7 +56,7 @@ def generate_rss(videos):
 
     for v in videos:
         video_id = v.get("id", "")
-        video_url = v.get("url") or f"{TIKTOK_URL}/video/{video_id}"
+        video_url = v.get("url") or (TIKTOK_URL + "/video/" + str(video_id))
         full_text = (
             v.get("description") or v.get("title") or f"TikTok 貼文 {video_id}"
         )
