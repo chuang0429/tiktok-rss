@@ -2,8 +2,8 @@ name: Update TikTok RSS
 
 on:
   schedule:
-    # 每 4 小時的整點執行（對應台灣時間 00:00, 04:00, 08:00, 12:00, 16:00, 20:00）
-    - cron: '0 */4 * * *'
+    # 每小時的第 17 分執行，避開整點的尖峰時段
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
