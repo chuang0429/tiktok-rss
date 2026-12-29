@@ -6,7 +6,7 @@ import sys
 import time
 from xml.dom import minidom
 
-# ================= 7 組帳號設定區 =================
+# ================= 8 組帳號設定區 =================
 ACCOUNTS = [
     {
         "username": "gurulungdu",
