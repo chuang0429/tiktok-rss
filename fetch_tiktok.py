@@ -38,6 +38,11 @@ ACCOUNTS = [
         "title": "大圆满 (@dzogchengys) - TikTok",
         "output": "dzogchengys.xml",
     },
+        {
+        "username": "lungduyungjing_rinpoche",
+        "title": "龍德嚴淨仁波切 (@lungduyungjing_rinpoche) - TikTok",
+        "output": "amitabhagys.xml",
+    },
     {
         "username": "amitabhagys",
         "title": "佛王誓約 (@amitabhagys) - TikTok",
