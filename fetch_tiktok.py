@@ -6,7 +6,7 @@ from xml.dom import minidom
 
 # ================= 設定區 =================
 USERNAME = "taragys"
-TIKTOK_URL = "https://tiktok.com" + "@" + USERNAME
+TIKTOK_URL = "https:" + chr(47) + chr(47) + "tiktok.com" + chr(47) + "@" + USERNAME
 FEED_TITLE = "般若月-可以勇敢可以美麗 (@taragys) - TikTok"
 OUTPUT_FILE = "feed.xml"
 MAX_ITEMS = 15
